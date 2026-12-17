@@ -109,6 +109,41 @@ def best_iou_matches(
     return IoU_Matches(matches0, matches1, values)
 
 
+class ObjectSizeComparison(tp.NamedTuple):
+    areas0:          np.ndarray
+    areas1:          np.ndarray
+    area_deltas:     np.ndarray
+
+    diameters0:      np.ndarray
+    diameters1:      np.ndarray
+    diameter_deltas: np.ndarray
+
+def compare_object_sizes(
+    instancemap0: np.ndarray,
+    instancemap1: np.ndarray,
+    matches:      IoU_Matches,
+) -> ObjectSizeComparison:
+    mask0 = np.isin(instancemap0, matches.matches0)
+    mask1 = np.isin(instancemap1, matches.matches1)
+
+    sums0 = scipy.ndimage.sum_labels(mask0, instancemap0, matches.matches0)
+    sums1 = scipy.ndimage.sum_labels(mask1, instancemap1, matches.matches1)
+    sum_deltas = sums0 - sums1
+
+    diameters0 = (sums0 / np.pi) ** 0.5 *2
+    diameters1 = (sums1 / np.pi) ** 0.5 *2
+    diameter_deltas = diameters0 - diameters1
+
+    return ObjectSizeComparison(
+        sums0, 
+        sums1, 
+        sum_deltas,
+        diameters0,
+        diameters1,
+        diameter_deltas,
+    )
+
+
 
 def weighted_harmonic_mean(
     values:  np.ndarray|list[float], 
@@ -202,4 +237,35 @@ def merge_metrics(
         'mean': meanvalues,
         'sum':  sumvalues,
     }
+
+
+
+def resolve_px_per_mm(
+    cli_arg:          str | float | dict[str, float],
+    annotationfiles:  list[str],
+    annotationsuffix: str,
+) -> dict[str, float]:
+    '''Resolve a px_per_mm argument (number, file path, or dict) per input file.'''
+    if isinstance(cli_arg, dict):
+        return cli_arg
+    try:
+        px_per_mm = float(cli_arg)
+        return {f: px_per_mm for f in annotationfiles}
+    except ValueError:
+        lines     = open(str(cli_arg)).read().strip().split('\n')
+        basenames = [
+            os.path.basename(f).removesuffix(annotationsuffix) for f in annotationfiles
+        ]
+        per_file: dict[str, float] = {}
+        for line in lines:
+            filename, px_per_mm_str = line.strip().split(':')
+            # assert filename in basenames, filename
+            filepath = annotationfiles[basenames.index(filename)]
+            per_file[filepath] = float(px_per_mm_str)
+
+        for f in annotationfiles:
+            assert f in per_file, f
+
+        return per_file
+
 
