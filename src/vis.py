@@ -12,6 +12,8 @@ def create_visualization(
     output:      np.ndarray, 
     an_matches:  np.ndarray,
     out_matches: np.ndarray,
+    an_ignore:   np.ndarray|None = None,
+    out_ignore:  np.ndarray|None = None,
 ) -> np.ndarray:
     assert annotation.dtype == output.dtype == np.int32
     assert an_matches.dtype == out_matches.dtype == np.int32
@@ -24,6 +26,12 @@ def create_visualization(
     output_hits       = np.isin( output, out_matches )
     annotation_misses = (~annotation_hits) * (annotation > 0)
     output_misses     = (~output_hits) * (output > 0)
+    if an_ignore is not None:
+        annotation_ignore = np.isin( annotation, an_ignore )
+        annotation_misses = annotation_misses & ~annotation_ignore
+    if out_ignore is not None:
+        output_ignore = np.isin( output, out_ignore )
+        output_misses = output_misses & ~output_ignore
 
     TP_pixels = output_hits & annotation_hits
     FP_pixels = (~TP_pixels) & output_hits
@@ -35,6 +43,8 @@ def create_visualization(
     RGB[...,2][annotation_misses] = 255           # blue  (with potential overlaps)
     RGB[FP_pixels]                = (255, 255, 0) # yellow
     RGB[FN_pixels]                = (0, 255, 255) # cyan
+    if an_ignore is not None:
+        RGB[annotation_ignore]    = (127, 127, 127)
     return RGB
 
 

@@ -91,10 +91,17 @@ class IoU_Matches(tp.NamedTuple):
     matches1: np.ndarray
     values:   np.ndarray
 
+    ignored0: np.ndarray
+    ignored1: np.ndarray
+
 def best_iou_matches(
-    ioumatrix: np.ndarray, 
-    threshold: float
+    ioumatrix:       np.ndarray, 
+    threshold:       float,
+    axis0_to_ignore: list[int] = [],
 ) -> IoU_Matches:
+    assert min(axis0_to_ignore) > 0
+    assert max(axis0_to_ignore) <= ioumatrix.shape[0]
+
     
     valid     = ioumatrix >= threshold
     ioumatrix = np.where(valid, ioumatrix, ioumatrix.min())
@@ -106,7 +113,12 @@ def best_iou_matches(
     matches0, matches1 = matches0[keep], matches1[keep]
     values = ioumatrix[matches0, matches1]
 
-    return IoU_Matches(matches0, matches1, values)
+    ignore_mask = np.isin(matches0, axis0_to_ignore)
+    ignored0    = np.array(axis0_to_ignore)
+    ignored1    = matches1[ignore_mask]
+    matches0    = matches0[~ignore_mask]
+    matches1    = matches1[~ignore_mask]
+    return IoU_Matches(matches0, matches1, values, ignored0, ignored1)
 
 
 class ObjectSizeComparison(tp.NamedTuple):
@@ -267,5 +279,29 @@ def resolve_px_per_mm(
             assert f in per_file, f
 
         return per_file
+
+
+def find_border_objects(labeled:np.ndarray, start_zero:bool=False) -> list[int]:
+    '''Find the labels of objects that touch the image border'''
+    assert labeled.ndim == 2
+    assert labeled.dtype in [np.int32, np.int64]
+
+    border0 = labeled[0]
+    border1 = labeled[-1]
+    border2 = labeled[:,0]
+    border3 = labeled[:,-1]
+
+    border_labels = np.unique( 
+        np.concatenate([
+            border0[border0 > 0],
+            border1[border1 > 0],
+            border2[border2 > 0],
+            border3[border3 > 0],
+        ]) 
+    )
+
+    if start_zero:
+        border_labels = border_labels - 1
+    return border_labels.tolist()
 
 

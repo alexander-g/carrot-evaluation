@@ -120,18 +120,22 @@ def evaluate_file_pair(outputfile:str, annotationfile:str) -> FilePairEvaluation
     annotation = util.load_image(annotationfile, mode='L')
     annotation, _ = scipy.ndimage.label(annotation > 0.5, np.ones([3,3]) )
 
-    iou = util.IoU_matrix(annotation, output, zero_out_zero=True)
-    matches = util.best_iou_matches(iou, threshold=0.4)
-    visrgb = vis.create_visualization(
+    labels_to_ignore = util.find_border_objects(annotation)
+
+    iou     = util.IoU_matrix(annotation, output, zero_out_zero=True)
+    matches = util.best_iou_matches(iou, threshold=0.4, axis0_to_ignore=labels_to_ignore)
+    visrgb  = vis.create_visualization(
         annotation, 
         output, 
         matches.matches0.astype('int32'), 
-        matches.matches1.astype('int32')
+        matches.matches1.astype('int32'),
+        matches.ignored0,
+        matches.ignored1,
     )
     
     TP = len(matches.matches0)
-    FP = int(output.max() - TP)
-    FN = int(annotation.max() - TP)
+    FP = int(output.max()) - len(matches.ignored1) - TP
+    FN = int(annotation.max()) - len(matches.ignored0) - TP
     mIoU = float( matches.values.mean() if TP > 0 else 0.0 )
 
     size_comparison = util.compare_object_sizes(annotation, output, matches)
