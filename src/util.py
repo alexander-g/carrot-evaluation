@@ -99,8 +99,9 @@ def best_iou_matches(
     threshold:       float,
     axis0_to_ignore: list[int] = [],
 ) -> IoU_Matches:
-    assert min(axis0_to_ignore) > 0
-    assert max(axis0_to_ignore) <= ioumatrix.shape[0]
+    if len(axis0_to_ignore):
+        assert min(axis0_to_ignore) > 0
+        assert max(axis0_to_ignore) <= ioumatrix.shape[0]
 
     
     valid     = ioumatrix >= threshold

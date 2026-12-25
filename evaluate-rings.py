@@ -53,14 +53,14 @@ def main(args:argparse.Namespace):
             evaluate_ring_points(item.ring_points_json, item.annotation_png)
         
         px_metrics, px_visrgb = \
-            evaluate_treering_mask(item.treerings_png, item.annotation_png)
+            evaluate_treering_mask(item.output_png, item.annotation_png)
 
         metrics.update(px_metrics)
         all_metrics += [metrics]
         # vis.save_visualization(args.outputs, outputfile, visrgb)
 
         vis.save_visualization(args.outputs, item.ring_points_json+'.png', visrgb)
-        vis.save_visualization(args.outputs, item.treerings_png, px_visrgb)
+        vis.save_visualization(args.outputs, item.output_png, px_visrgb)
 
 
     filenames  = [os.path.basename(item.annotation_png) for item in file_pairs]
@@ -79,7 +79,7 @@ def main(args:argparse.Namespace):
 
 class FileTuple(tp.NamedTuple):
     annotation_png:   str
-    treerings_png:    str
+    output_png:       str
     ring_points_json: str
 
 def collect_output_annotation_pairs(
@@ -148,7 +148,7 @@ def evaluate_ring_points(outputfile:str, annotationfile:str):
     an = np.array( PIL.Image.open(annotationfile).convert('L') )
         
     annotation = convert_annotation_to_instancemap(an)
-    output     = load_output_as_instancemap(outputfile, an.shape)
+    output     = load_ring_points_as_instancemap(outputfile, an.shape)
 
     iou     = util.IoU_matrix(annotation, output, zero_out_zero=True)
     matches = util.best_iou_matches(iou, threshold=0.4)
@@ -174,13 +174,19 @@ def evaluate_ring_points(outputfile:str, annotationfile:str):
     }, visrgb
 
 
-def load_output_as_instancemap(outputfile:str, shape:tuple[int,int]) -> np.ndarray:
+def load_ring_points_as_instancemap(
+    outputfile: str, 
+    shape:      tuple[int,int]|None
+) -> np.ndarray:
     with open(outputfile) as f:
         jsondata = json.load(f)
     
     assert type(jsondata) == list
     paths = [np.array(p) for p in jsondata]
     assert all([p.ndim==3 and p.shape[0] == 2 and p.shape[-1] == 2 for p in paths])
+
+    if shape is None:
+        shape = tuple( np.concatenate(paths).reshape(-1, 2).max(0).astype('int') *2 )
 
     instancemap = np.zeros(shape, dtype='int32')
     for i, dualpath in enumerate(paths, start=1):
